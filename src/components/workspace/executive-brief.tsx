@@ -1,3 +1,4 @@
+import { downloadDocx } from "@/lib/markdown-docx";
 import { useState, useMemo } from "react";
 import {
   FileText,
@@ -216,6 +217,10 @@ export function ExecutiveBriefDialog({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadWord = () => {
+    void downloadDocx(markdownString, `executive-brief-${datasetName}`).catch(() => window.alert("Could not create the Word file. Please try again."));
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -243,6 +248,14 @@ export function ExecutiveBriefDialog({
             >
               {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
               {copied ? "Copied" : "Copy Markdown"}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadWord}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs font-medium hover:border-primary transition-colors"
+            >
+              <Download className="size-3.5" />
+              Word
             </button>
             <button
               type="button"

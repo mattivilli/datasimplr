@@ -1,3 +1,4 @@
+import { downloadDocx } from "@/lib/markdown-docx";
 import { isDevBypass } from "@/lib/dev-bypass";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1027,6 +1028,13 @@ function AssistantReply({
       <MarkdownMessage content={cleanContent} />
       <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
         <CopyButton value={cleanContent} label="Copy reply" copiedLabel="Copied reply" />
+        <button
+          type="button"
+          onClick={() => void downloadDocx(cleanContent, "datasimplr-reply").catch(() => window.alert("Could not create the Word file. Please try again."))}
+          className="inline-flex items-center rounded-lg border border-border bg-muted px-2.5 py-1 text-xs font-medium hover:border-primary"
+        >
+          Download Word
+        </button>
         <button
           type="button"
           onClick={() => setBriefOpen(true)}

@@ -1,3 +1,4 @@
+import { downloadDocx } from "@/lib/markdown-docx";
 import { useState, useMemo } from "react";
 import {
   Briefcase,
@@ -255,6 +256,10 @@ export function OperationalStudio({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadWord = () => {
+    void downloadDocx(markdownContent, `${activeTab}-${new Date().toISOString().split("T")[0]}`).catch(() => window.alert("Could not create the Word file. Please try again."));
+  };
+
   const handleDownloadCsv = () => {
     const t = documents.template;
     const blob = new Blob([t.sampleCsv], { type: "text/csv;charset=utf-8" });
@@ -424,6 +429,9 @@ export function OperationalStudio({
             <Button size="sm" variant="outline" onClick={handleCopy} className="text-xs h-8">
               {copied ? <Check className="mr-1.5 size-3.5 text-emerald-500" /> : <Copy className="mr-1.5 size-3.5" />}
               {copied ? "Copied" : "Copy Markdown"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={handleDownloadWord} className="text-xs h-8">
+              <Download className="mr-1.5 size-3.5" /> Word
             </Button>
             <Button size="sm" variant="outline" onClick={handleDownloadMd} className="text-xs h-8">
               <Download className="mr-1.5 size-3.5" /> .md
