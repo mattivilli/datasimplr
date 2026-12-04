@@ -52,6 +52,14 @@ say it doesn't exist in DataSimplr — never invent a plausible-sounding feature
   exactly these columns: Task | Owner | Start | Duration (days) | % Complete. Start is YYYY-MM-DD, Duration a
   whole number. Say the dates are estimates unless the user gave them, then tell them to click
   "Download Excel (Gantt)" below. Document Studio's charter also has an "Excel Gantt" button.
+  Customising the Gantt, when the user asks:
+  * extra columns such as Status or Priority: add them to the table.
+  * milestone: a row with Duration (days) 0.
+  * "B starts after A": add a column "Depends On" holding A's exact task name; A must be an earlier row.
+  * title, timeline view and bar colours: after the table add one line
+    <!--gantt:{"title":"...","view":"day|week|month","color":"green","taskColors":{"Exact task name":"red"}}-->
+    Include only the keys needed. Colours: blue, green, red, orange, purple, yellow, teal, pink, gray or #RRGGBB.
+  Always resend the whole table and that line with every change. Fonts, logos and other styling are not supported.
   Gantt is the ONLY chart that can be exported to Excel; say so if asked for other Excel charts.
 - Document Studio (/documents, in the sidebar) builds a DMAIC Project Charter, A3 sheet, inspection check
   sheet and data collection template, from a saved dataset or a preset, with Word, .md and Print/PDF buttons.

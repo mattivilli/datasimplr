@@ -1,4 +1,4 @@
-import { downloadGantt, ganttTasksFromMarkdown } from "@/lib/gantt";
+import { downloadGantt, ganttOptionsFromMarkdown, ganttTasksFromMarkdown, stripGanttOptions } from "@/lib/gantt";
 import { downloadDocx } from "@/lib/markdown-docx";
 import { isDevBypass } from "@/lib/dev-bypass";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -1026,9 +1026,9 @@ function AssistantReply({
     <div className="max-w-[92%] rounded-2xl border border-border bg-card px-5 py-4 shadow-[0_18px_40px_-28px_var(--glow)]">
       <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">DataSimplr AI</p>
       {trace && <PlanTraceabilityChip trace={trace} />}
-      <MarkdownMessage content={cleanContent} />
+      <MarkdownMessage content={stripGanttOptions(cleanContent)} />
       <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
-        <CopyButton value={cleanContent} label="Copy reply" copiedLabel="Copied reply" />
+        <CopyButton value={stripGanttOptions(cleanContent)} label="Copy reply" copiedLabel="Copied reply" />
         <button
           type="button"
           onClick={() => void downloadDocx(cleanContent, "datasimplr-reply").catch(() => window.alert("Could not create the Word file. Please try again."))}
@@ -1039,7 +1039,7 @@ function AssistantReply({
         {ganttTasksFromMarkdown(cleanContent).length > 0 && (
           <button
             type="button"
-            onClick={() => void downloadGantt(ganttTasksFromMarkdown(cleanContent), "Gantt chart").catch(() => window.alert("Could not create the Excel file. Please try again."))}
+            onClick={() => void downloadGantt(ganttTasksFromMarkdown(cleanContent), "Gantt chart", ganttOptionsFromMarkdown(cleanContent)).catch(() => window.alert("Could not create the Excel file. Please try again."))}
             className="inline-flex items-center rounded-lg border border-border bg-muted px-2.5 py-1 text-xs font-medium hover:border-primary"
           >
             Download Excel (Gantt)
