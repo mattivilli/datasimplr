@@ -1,3 +1,7 @@
+import { EditPanel, type EditTarget } from "@/components/workspace/edit-panel";
+import { editOpsFromMarkdown, stripEditOps } from "@/lib/table-edits";
+import { analyzeQuality } from "@/lib/data-quality";
+import { assertNotDuplicate, getDataset, saveDataset, saveEditVersion, undoEditVersion } from "@/lib/dataset-library";
 import { downloadGantt, ganttOptionsFromMarkdown, ganttTasksFromMarkdown, stripGanttOptions } from "@/lib/gantt";
 import { downloadDocx } from "@/lib/markdown-docx";
 import { isDevBypass } from "@/lib/dev-bypass";
@@ -30,7 +34,7 @@ import {
   prepareChatFile,
   type ChatAttachment,
 } from "@/lib/chat-context";
-import { parseDelimited } from "@/lib/analysis";
+import { parseDelimited, tableToCsv } from "@/lib/analysis";
 import { loadActiveDataset, saveActiveDataset, type StoredDataset } from "@/lib/dataset-store";
 import { WorkspaceShell } from "@/components/workspace/shell";
 import { MarkdownMessage } from "@/components/workspace/markdown-message";
@@ -505,6 +509,66 @@ function ChatPage() {
     },
   });
 
+  // What an edit proposed in chat would act on: the selected saved dataset, else the attached file.
+  const saved = dsState.ctx;
+  const editTarget: EditTarget | null = saved
+    ? saved.processing === "large"
+      ? null
+      : {
+          kind: "saved",
+          name: saved.displayName,
+          table: saved.table,
+          save: async (table, summary) => {
+            const { data: auth } = await supabase.auth.getUser();
+            if (!auth.user) throw new Error("Sign in to save changes to a dataset.");
+            const dataset = await getDataset(saved.dataset.id);
+            if (!dataset) throw new Error("Dataset not found.");
+            if (dataset.current_version_id && dataset.current_version_id !== saved.requestedVersion.id) {
+              throw new Error("You're viewing an older version. Select the latest version, then ask again.");
+            }
+            const previousVersionId = saved.requestedVersion.id;
+            const version = await saveEditVersion({
+              dataset,
+              table,
+              userId: auth.user.id,
+              qualityScore: analyzeQuality(table).score.overall,
+              previousVersionId,
+              summary,
+            });
+            const show = (versionId: string) => selectDataset({ datasetId: dataset.id, versionId, sheetName: saved.sheetName ?? undefined });
+            show(version.id);
+            return {
+              undo: async () => {
+                await undoEditVersion(dataset.id, version.id, previousVersionId);
+                show(previousVersionId);
+              },
+            };
+          },
+        }
+    : attachment?.table && !attachment.largeSessionId
+      ? {
+          kind: "upload",
+          name: attachment.name,
+          table: attachment.table,
+          replace: (table) => {
+            const next = datasetContext(table, attachment.name);
+            setAttachment(next);
+            attachmentRef.current = next;
+          },
+          save: async (table) => {
+            const { data: auth } = await supabase.auth.getUser();
+            if (!auth.user) throw new Error("Sign in to save to My Datasets.");
+            const name = `${attachment.name.replace(/\.[^.]+$/, "")} (edited)`;
+            const file = new File([tableToCsv(table, Number.POSITIVE_INFINITY)], `${name}.csv`, { type: "text/csv" });
+            const counts = { rowCount: table.rows.length, columnCount: table.columns.length };
+            await assertNotDuplicate({ userId: auth.user.id, file, ...counts });
+            await saveDataset({ userId: auth.user.id, file, name, ...counts });
+            window.alert(`Saved to My Datasets as "${name}".`);
+            return {};
+          },
+        }
+      : null;
+
   const submit = (text: string) => {
     const trimmed = text.trim();
     if ((!trimmed && !attachmentRef.current) || send.isPending) return;
@@ -838,6 +902,8 @@ function ChatPage() {
                   </div>
                 ) : (
                   <AssistantReply
+                    messageId={m.id}
+                    editTarget={idx === messages.length - 1 ? editTarget : null}
                     content={m.content}
                     question={stripDatasetHeader(messages[idx - 1]?.content ?? "")}
                     onRun={runInLab}
@@ -1002,12 +1068,16 @@ function ChatPage() {
 }
 
 function AssistantReply({
+  messageId,
+  editTarget,
   content,
   question,
   onRun,
   onOpenLab,
   defaultDatasetName,
 }: {
+  messageId: string;
+  editTarget: EditTarget | null;
   content: string;
   question: string;
   onRun: (code: string, question: string) => void;
@@ -1015,6 +1085,7 @@ function AssistantReply({
   defaultDatasetName?: string | undefined;
 }) {
   const [briefOpen, setBriefOpen] = useState(false);
+  const editOps = useMemo(() => editOpsFromMarkdown(content), [content]);
   const { cleanContent, trace } = useMemo(() => parseMessageTrace(content), [content]);
   const code = extractCodeBlocks(cleanContent)
     .map((b) => b.code)
@@ -1026,12 +1097,20 @@ function AssistantReply({
     <div className="max-w-[92%] rounded-2xl border border-border bg-card px-5 py-4 shadow-[0_18px_40px_-28px_var(--glow)]">
       <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">DataSimplr AI</p>
       {trace && <PlanTraceabilityChip trace={trace} />}
-      <MarkdownMessage content={stripGanttOptions(cleanContent)} />
+      <MarkdownMessage content={stripEditOps(stripGanttOptions(cleanContent))} />
+      {editOps.length > 0 &&
+        (editTarget ? (
+          <EditPanel key={`${messageId}|${editTarget.name}`} ops={editOps} target={editTarget} messageId={messageId} />
+        ) : (
+          <p className="mt-3 text-xs text-muted-foreground">
+            To apply edits, ask again with a saved dataset or an uploaded file selected. Very large files can't be edited here yet.
+          </p>
+        ))}
       <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
-        <CopyButton value={stripGanttOptions(cleanContent)} label="Copy reply" copiedLabel="Copied reply" />
+        <CopyButton value={stripEditOps(stripGanttOptions(cleanContent))} label="Copy reply" copiedLabel="Copied reply" />
         <button
           type="button"
-          onClick={() => void downloadDocx(cleanContent, "datasimplr-reply").catch(() => window.alert("Could not create the Word file. Please try again."))}
+          onClick={() => void downloadDocx(stripEditOps(cleanContent), "datasimplr-reply").catch(() => window.alert("Could not create the Word file. Please try again."))}
           className="inline-flex items-center rounded-lg border border-border bg-muted px-2.5 py-1 text-xs font-medium hover:border-primary"
         >
           Download Word

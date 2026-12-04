@@ -23,6 +23,8 @@ export type ChatAttachment = {
   localSummary: string;
   csv?: string;
   columns?: string[];
+  /** Every row as uploaded (not cleaned), which is what chat edits work on. */
+  table?: Table;
   sampleNote?: string;
   largeSessionId?: string;
   plannerSchema?: {
@@ -110,6 +112,7 @@ export function datasetContext(table: Table, name: string): ChatAttachment {
     localSummary,
     csv: tableToCsv(cleaned),
     columns: cleaned.columns,
+    table,
   };
 }
 

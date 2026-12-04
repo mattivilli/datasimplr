@@ -264,7 +264,8 @@ export async function listVersions(datasetId: string): Promise<DatasetVersionRow
 
 function csvFile(table: Table, baseName: string): File {
   const stem = baseName.replace(/\.[^.]+$/, "");
-  return new File([tableToCsv(table)], `${stem}.csv`, { type: "text/csv" });
+  // Every row: the default limit is for previews and would silently cut a saved version.
+  return new File([tableToCsv(table, Number.POSITIVE_INFINITY)], `${stem}.csv`, { type: "text/csv" });
 }
 
 // The working copy is a single mutable snapshot (not one file per edit) —
@@ -329,6 +330,53 @@ export async function saveWorkingVersion(params: {
     .eq("id", dataset.id);
 
   return data;
+}
+
+/**
+ * An edit made from chat. Always a new version, so the version it started from
+ * stays untouched and Undo only has to point back to it.
+ */
+export async function saveEditVersion(params: {
+  dataset: DatasetRow;
+  table: Table;
+  userId: string;
+  qualityScore: number;
+  previousVersionId: string;
+  summary: string;
+}): Promise<DatasetVersionRow> {
+  const { dataset, table, userId, qualityScore, previousVersionId, summary } = params;
+  assertSavable({ file: csvFile(table, dataset.name), name: dataset.name, rowCount: table.rows.length, columnCount: table.columns.length });
+  const saved = await saveWorkingVersion({ dataset, table, userId, qualityScore, existingWorkingVersion: null });
+  await logCleaningChanges([
+    {
+      datasetId: dataset.id,
+      datasetVersionId: saved.id,
+      userId,
+      rowReference: previousVersionId,
+      columnName: null,
+      originalValue: null,
+      newValue: null,
+      operation: "ai_edit",
+      reason: summary.slice(0, 500),
+    },
+  ]);
+  return saved;
+}
+
+export async function undoEditVersion(datasetId: string, versionId: string, previousVersionId: string): Promise<void> {
+  const dataset = await getDataset(datasetId);
+  if (dataset?.current_version_id !== versionId) {
+    throw new Error("The dataset has changed since this edit, so it can't be undone from here.");
+  }
+  const edited = await getVersion(versionId);
+  const previous = await getVersion(previousVersionId);
+  if (!edited || !previous) throw new Error("The earlier version could not be found.");
+  const status = previous.kind === "finalized" ? "finalized" : previous.kind === "working" ? "cleaning" : "uploaded";
+  const { error } = await supabase.from("datasets").update({ current_version_id: previousVersionId, status }).eq("id", datasetId);
+  if (error) throw error;
+  const { error: delErr } = await supabase.from("dataset_versions").delete().eq("id", versionId);
+  if (delErr) throw delErr;
+  await supabase.storage.from(DATASET_BUCKET).remove([edited.storage_key]);
 }
 
 export async function finalizeDataset(params: {

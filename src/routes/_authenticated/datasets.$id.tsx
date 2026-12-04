@@ -29,6 +29,7 @@ import {
   loadDatasetTable,
   logCleaningChanges,
   saveWorkingVersion,
+  undoEditVersion,
   type CleaningLogRow,
   type DatasetRow,
   type DatasetVersionRow,
@@ -202,6 +203,12 @@ function DatasetWorkspace() {
     try {
       const latestTime = log[0]!.created_at;
       const batch = log.filter((entry) => entry.created_at === latestTime);
+      const aiEdit = batch.find((entry) => entry.operation === "ai_edit");
+      if (aiEdit) {
+        await undoEditVersion(dataset.id, aiEdit.dataset_version_id!, aiEdit.row_reference!);
+        await load();
+        return;
+      }
       let rows = table.rows.map((r) => [...r]);
       for (const entry of batch) {
         if (entry.operation === "remove_row") {
