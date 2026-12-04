@@ -25,7 +25,11 @@ const cells = (line: string) =>
 
 export async function markdownToDocxBlob(markdown: string): Promise<Blob> {
   const d = await import("docx");
-  const lines = markdown.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
+  const lines = markdown
+    .replace(/<!--[\s\S]*?-->/g, "")
+    // The "click the button below" hint belongs to the chat, not to the document.
+    .replace(/^.*\bclick\b.*\bDownload (Word|Excel).*$/gim, "")
+    .split(/\r?\n/);
   const body: (InstanceType<Docx["Paragraph"]> | InstanceType<Docx["Table"]>)[] = [];
   const headings = [d.HeadingLevel.HEADING_1, d.HeadingLevel.HEADING_2, d.HeadingLevel.HEADING_3, d.HeadingLevel.HEADING_4];
   let code = false;
