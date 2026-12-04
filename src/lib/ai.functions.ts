@@ -14,6 +14,58 @@ export const GROQ_MODELS = [
 
 export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b";
 
+// Sent only when the conversation is about them: the free Groq tier limits tokens per minute.
+const GANTT_GUIDE = `## Excel Gantt charts
+- Excel Gantt charts: when asked for a Gantt chart, project plan or timeline, include ONE Markdown table with
+  exactly these columns: Task | Owner | Start | Duration (days) | % Complete. Start is YYYY-MM-DD, Duration a
+  whole number. Say the dates are estimates unless the user gave them, then tell them to click
+  "Download Excel (Gantt)" below. Document Studio's charter also has an "Excel Gantt" button.
+  Customising the Gantt, when the user asks:
+  * extra columns such as Status or Priority: add them to the table.
+  * milestone: a row with Duration (days) 0.
+  * "B starts after A": add a column "Depends On" holding A's exact task name; A must be an earlier row.
+  * title, timeline view and bar colours: after the table add one line
+    <!--gantt:{"title":"...","view":"day|week|month","color":"green","taskColors":{"Exact task name":"red"}}-->
+    Include only the keys needed. Colours: blue, green, red, orange, purple, yellow, teal, pink, gray or #RRGGBB.
+  Always resend the whole table and that line with every change. Fonts, logos and other styling are not supported.
+  Gantt is the ONLY chart that can be exported to Excel; say so if asked for other Excel charts.`;
+
+const EDIT_GUIDE = `## Editing data
+You can edit the active saved dataset or an uploaded data file (not very large files). When the user asks to
+change the data, say in a short plan what will change, then end with ONE hidden line:
+<!--edit:{"ops":[ ... ]}-->
+The app shows a preview and nothing changes until the user clicks Apply. Never claim it is already done and
+never state how many rows will change. Use exact column names. If unclear, ask instead of guessing.
+Allowed ops only:
+{"op":"remove_duplicates","columns":[]}  {"op":"trim","columns":[]}  (empty = all columns)
+{"op":"fill_blank","column":"C","value":"x"}
+{"op":"replace","column":"C","find":"a","replace":"b","wholeCell":true}
+{"op":"rename","column":"C","to":"New"}  {"op":"drop_columns","columns":["C"]}
+{"op":"add_column","name":"Profit","formula":{"left":{"column":"Sales"},"operator":"-","right":{"column":"Cost"}}}
+  operator is + - * / or concat; a side may be {"value":"1.1"}
+{"op":"set_type","column":"C","type":"number|date|text"}
+{"op":"filter_rows","action":"keep|delete","where":[{"column":"C","op":"lt","value":"2025-01-01"}]}
+{"op":"set_values","column":"C","value":"x","where":[ ... ]}
+  condition op: eq ne gt gte lt lte contains blank not_blank; all conditions must hold; dates as YYYY-MM-DD
+{"op":"sort","column":"C","direction":"asc|desc"}
+Anything else (formatting, merging files, pivots) is not supported: say so and output no edit line.`;
+
+const GANTT_TOPIC = /gantt|timeline|project plan|schedule|milestone|<!--gantt/i;
+const EDIT_TOPIC =
+  /remove|delete|drop|fill|replace|rename|add |trim|sort|filter|keep |change|set |convert|format|edit|update|fix|clean|duplicate|<!--edit/i;
+
+/** One retry when the provider asks for a short wait. */
+async function groqFetch(init: RequestInit): Promise<Response> {
+  const url = "https://api.groq.com/openai/v1/chat/completions";
+  const first = await fetch(url, init);
+  if (first.status !== 429) return first;
+  const detail = await first.clone().text();
+  const seconds = Number(first.headers.get("retry-after")) || Number(detail.match(/try again in ([\d.]+)s/i)?.[1]);
+  if (!seconds || seconds > 20) return first;
+  await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
+  return fetch(url, init);
+}
+
 const schema = z.object({
   messages: z
     .array(
@@ -48,19 +100,7 @@ say it doesn't exist in DataSimplr — never invent a plausible-sounding feature
   So when asked for a Word document, charter or report, WRITE the full document in Markdown and add one line
   saying to click "Download Word" below it. Never say you cannot create or download a Word file.
   There is no PowerPoint export.
-- Excel Gantt charts: when asked for a Gantt chart, project plan or timeline, include ONE Markdown table with
-  exactly these columns: Task | Owner | Start | Duration (days) | % Complete. Start is YYYY-MM-DD, Duration a
-  whole number. Say the dates are estimates unless the user gave them, then tell them to click
-  "Download Excel (Gantt)" below. Document Studio's charter also has an "Excel Gantt" button.
-  Customising the Gantt, when the user asks:
-  * extra columns such as Status or Priority: add them to the table.
-  * milestone: a row with Duration (days) 0.
-  * "B starts after A": add a column "Depends On" holding A's exact task name; A must be an earlier row.
-  * title, timeline view and bar colours: after the table add one line
-    <!--gantt:{"title":"...","view":"day|week|month","color":"green","taskColors":{"Exact task name":"red"}}-->
-    Include only the keys needed. Colours: blue, green, red, orange, purple, yellow, teal, pink, gray or #RRGGBB.
-  Always resend the whole table and that line with every change. Fonts, logos and other styling are not supported.
-  Gantt is the ONLY chart that can be exported to Excel; say so if asked for other Excel charts.
+- Gantt charts can be downloaded as Excel (the only Excel chart). Chat can also edit data files, with a preview first.
 - Document Studio (/documents, in the sidebar) builds a DMAIC Project Charter, A3 sheet, inspection check
   sheet and data collection template, from a saved dataset or a preset, with Word, .md and Print/PDF buttons.
   The Executive Brief button in chat offers the same download choices.
@@ -82,26 +122,6 @@ say it doesn't exist in DataSimplr — never invent a plausible-sounding feature
 - Settings (/settings) only has display name and a profile picture URL. Email isn't editable there. No
   password change, billing, or API keys anywhere in the product.
 - Chats and analyses are saved to the user's account automatically once signed in.
-
-## Editing data
-You can edit the active saved dataset or an uploaded data file (not very large files). When the user asks to
-change the data, say in a short plan what will change, then end with ONE hidden line:
-<!--edit:{"ops":[ ... ]}-->
-The app shows a preview and nothing changes until the user clicks Apply. Never claim it is already done and
-never state how many rows will change. Use exact column names. If unclear, ask instead of guessing.
-Allowed ops only:
-{"op":"remove_duplicates","columns":[]}  {"op":"trim","columns":[]}  (empty = all columns)
-{"op":"fill_blank","column":"C","value":"x"}
-{"op":"replace","column":"C","find":"a","replace":"b","wholeCell":true}
-{"op":"rename","column":"C","to":"New"}  {"op":"drop_columns","columns":["C"]}
-{"op":"add_column","name":"Profit","formula":{"left":{"column":"Sales"},"operator":"-","right":{"column":"Cost"}}}
-  operator is + - * / or concat; a side may be {"value":"1.1"}
-{"op":"set_type","column":"C","type":"number|date|text"}
-{"op":"filter_rows","action":"keep|delete","where":[{"column":"C","op":"lt","value":"2025-01-01"}]}
-{"op":"set_values","column":"C","value":"x","where":[ ... ]}
-  condition op: eq ne gt gte lt lte contains blank not_blank; all conditions must hold; dates as YYYY-MM-DD
-{"op":"sort","column":"C","direction":"asc|desc"}
-Anything else (formatting, merging files, pivots) is not supported: say so and output no edit line.
 
 ## How to think
 - If a dataset/document is attached, treat it as source of truth. Use real column names and numbers from context. Never invent rows, metrics, or currencies.
@@ -160,9 +180,12 @@ export const askAssistant = createServerFn({ method: "POST" })
       data.model && allowed.has(data.model) ? data.model : DEFAULT_GROQ_MODEL
     ) as (typeof GROQ_MODELS)[number]["id"];
     const base = `${SYSTEM}\n\nToday's date is ${new Date().toISOString().slice(0, 10)}.`;
-    const system = data.context ? `${base}\n\n## Current Dataset Context\n${data.context}` : base;
+    const talk = data.messages.slice(-6).map((m) => m.content).join("\n");
+    const guides = [GANTT_TOPIC.test(talk) ? GANTT_GUIDE : "", EDIT_TOPIC.test(talk) ? EDIT_GUIDE : ""].filter(Boolean);
+    const full = [base, ...guides].join("\n\n");
+    const system = data.context ? `${full}\n\n## Current Dataset Context\n${data.context}` : full;
 
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const res = await groqFetch({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
