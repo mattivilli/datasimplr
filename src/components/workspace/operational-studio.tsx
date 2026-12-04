@@ -1,3 +1,4 @@
+import { downloadGantt, ganttTasksFromMilestones } from "@/lib/gantt";
 import { downloadDocx } from "@/lib/markdown-docx";
 import { useState, useMemo } from "react";
 import {
@@ -436,6 +437,21 @@ export function OperationalStudio({
             <Button size="sm" variant="outline" onClick={handleDownloadMd} className="text-xs h-8">
               <Download className="mr-1.5 size-3.5" /> .md
             </Button>
+            {activeTab === "charter" && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void downloadGantt(
+                    ganttTasksFromMilestones(documents.charter.milestones),
+                    `Gantt ${documents.charter.projectName}`,
+                  ).catch(() => window.alert("Could not create the Excel file. Please try again."))
+                }
+                className="text-xs h-8"
+              >
+                <Download className="mr-1.5 size-3.5" /> Excel Gantt
+              </Button>
+            )}
             {activeTab === "template" && (
               <Button size="sm" onClick={handleDownloadCsv} className="text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white">
                 <Download className="mr-1.5 size-3.5" /> Download Starter CSV

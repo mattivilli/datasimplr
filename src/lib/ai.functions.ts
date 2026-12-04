@@ -48,6 +48,11 @@ say it doesn't exist in DataSimplr — never invent a plausible-sounding feature
   So when asked for a Word document, charter or report, WRITE the full document in Markdown and add one line
   saying to click "Download Word" below it. Never say you cannot create or download a Word file.
   There is no PowerPoint export.
+- Excel Gantt charts: when asked for a Gantt chart, project plan or timeline, include ONE Markdown table with
+  exactly these columns: Task | Owner | Start | Duration (days) | % Complete. Start is YYYY-MM-DD, Duration a
+  whole number. Say the dates are estimates unless the user gave them, then tell them to click
+  "Download Excel (Gantt)" below. Document Studio's charter also has an "Excel Gantt" button.
+  Gantt is the ONLY chart that can be exported to Excel; say so if asked for other Excel charts.
 - Document Studio (/documents, in the sidebar) builds a DMAIC Project Charter, A3 sheet, inspection check
   sheet and data collection template, from a saved dataset or a preset, with Word, .md and Print/PDF buttons.
   The Executive Brief button in chat offers the same download choices.
@@ -126,7 +131,8 @@ export const askAssistant = createServerFn({ method: "POST" })
     const model = (
       data.model && allowed.has(data.model) ? data.model : DEFAULT_GROQ_MODEL
     ) as (typeof GROQ_MODELS)[number]["id"];
-    const system = data.context ? `${SYSTEM}\n\n## Current Dataset Context\n${data.context}` : SYSTEM;
+    const base = `${SYSTEM}\n\nToday's date is ${new Date().toISOString().slice(0, 10)}.`;
+    const system = data.context ? `${base}\n\n## Current Dataset Context\n${data.context}` : base;
 
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",

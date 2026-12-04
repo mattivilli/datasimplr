@@ -1,3 +1,4 @@
+import { downloadGantt, ganttTasksFromMarkdown } from "@/lib/gantt";
 import { downloadDocx } from "@/lib/markdown-docx";
 import { isDevBypass } from "@/lib/dev-bypass";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -1035,6 +1036,15 @@ function AssistantReply({
         >
           Download Word
         </button>
+        {ganttTasksFromMarkdown(cleanContent).length > 0 && (
+          <button
+            type="button"
+            onClick={() => void downloadGantt(ganttTasksFromMarkdown(cleanContent), "Gantt chart").catch(() => window.alert("Could not create the Excel file. Please try again."))}
+            className="inline-flex items-center rounded-lg border border-border bg-muted px-2.5 py-1 text-xs font-medium hover:border-primary"
+          >
+            Download Excel (Gantt)
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setBriefOpen(true)}
